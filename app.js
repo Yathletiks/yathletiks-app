@@ -283,7 +283,7 @@ function vHome(){
 var TICK='<svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"></path></svg>';
 function trow(ok,title,sub,btn){return '<div class="trow"><span class="dot'+(ok?" ok":"")+'">'+(ok?TICK:"")+'</span><span class="grow"><b>'+title+'</b><span class="muted small">'+sub+'</span></span>'+(btn||"")+'</div>';}
 function vAccueil(){
-  var C=cyc(),S=C.sessions||[],w=currentWeek(),dow=new Date().getDay(),td=iso(new Date()),G=goals(),i,t=null,nx=null;
+  var C=cyc(),S=C.sessions||[],w=currentWeek(),dow=new Date().getDay(),td=iso(new Date()),G=goals(td),i,t=null,nx=null;
   var LG=function(s){return D.logs[lk(w,s.id)];},dn=function(s){var L=LG(s);return !!(L&&L.done);};
   for(i=0;i<S.length;i++)if(S[i].dow===dow)t=S[i];
   for(i=0;i<S.length;i++)if(!dn(S[i])){nx=S[i];break;}
@@ -410,7 +410,7 @@ function vGuide(){
 }
 
 /* ----- nutrition ----- */
-function goals(){var c=D.client;return {kcal:c.kcal||0,prot:c.prot||0,carb:c.carb||0,fat:c.fat||0};}
+function goals(day){var c=D.client,w=(D.nutrition||{}).weekend,dw=fromIso(day||ui.date||iso(new Date())).getDay();if(w&&w.kcal&&(dw===0||dw===6))return {kcal:w.kcal||0,prot:w.prot||0,carb:w.carb||0,fat:w.fat||0,we:true};return {kcal:c.kcal||0,prot:c.prot||0,carb:c.carb||0,fat:c.fat||0};}
 function dayEntries(){return D.food[ui.date]||[];}
 function addEntry(e){var a=D.food[ui.date]||(D.food[ui.date]=[]);e.id=uid();a.push(e);touchFood();}
 function mealSelect(id,val){var h='<select id="'+id+'">';MEALS.forEach(function(m){h+='<option'+(m===val?" selected":"")+'>'+m+'</option>';});return h+'</select>';}
@@ -421,14 +421,14 @@ function vNutri(){
   if(ui.nview==="item")return vItem();
   if(ui.nview==="create")return vCreate();
   if(ui.nview==="planadd")return vPlanAdd();
-  var G=goals(),h='<div><h1 style="font-size:24px">Nutrition</h1><p class="muted small">'+esc(D.nutrition.title||"Ton suivi alimentaire")+(G.kcal?" · "+G.kcal+" kcal par jour":"")+'</p></div>';
+  var G=goals(),h='<div><h1 style="font-size:24px">Nutrition</h1><p class="muted small">'+esc(D.nutrition.title||"Ton suivi alimentaire")+(D.nutrition.weekend&&D.nutrition.weekend.kcal&&D.client.kcal?" · "+Number(D.client.kcal).toLocaleString("fr-FR")+" kcal en semaine, "+Number(D.nutrition.weekend.kcal).toLocaleString("fr-FR")+" le week-end":G.kcal?" · "+G.kcal+" kcal par jour":"")+'</p></div>';
   h+='<div class="seg" role="group" aria-label="Vue"><button type="button" data-act="ntab" data-v="journal" aria-pressed="'+(ui.ntab==="journal")+'">Mon journal</button><button type="button" data-act="ntab" data-v="plan" aria-pressed="'+(ui.ntab==="plan")+'">Mon plan</button></div>';
   if(ui.ntab==="plan")return h+vPlan();
   var E=dayEntries(),t=foodTotals(E),d=fromIso(ui.date),isToday=ui.date===iso(new Date());
   h+='<div class="row"><button class="icon-btn" type="button" data-act="day" data-d="-1" aria-label="Jour précédent">'+BACK+'</button><div class="grow" style="text-align:center"><span class="title">'+(isToday?"Aujourd'hui":esc(d.toLocaleDateString("fr-FR",{weekday:"long"})))+'</span><span class="muted small">'+esc(frDate(ui.date))+'</span></div><button class="icon-btn" type="button" data-act="day" data-d="1" aria-label="Jour suivant"'+(isToday?" disabled":"")+'>'+CHEV+'</button></div>';
   if(isToday)h+=weighCard()+measureCard();
   if(!G.kcal)h+='<p class="note">Yanis n\'a pas encore fixé tes objectifs. Tu peux déjà noter ce que tu manges.</p>';
-  h+=totalsCard(t,G);
+  h+=totalsCard(t,G,G.we?"Mangé · objectif du week-end":"");
   h+='<div class="two"><button class="btn acc" type="button" data-act="nv" data-v="scan">Scanner un produit</button><button class="btn acc" type="button" data-act="nv" data-v="search">Chercher un aliment</button>'+(D.nutrition.days?'<button class="btn ghost" type="button" data-act="nv" data-v="planadd">Repas de mon plan</button>':'')+'<button class="btn ghost" type="button" data-act="nv" data-v="create">Créer un aliment</button></div>';
   h+='<section class="sec"><h3>Ce que tu as mangé</h3>';
   if(!E.length)h+='<p class="note">Rien de noté pour ce jour. Scanne un produit, cherche un aliment ou ajoute un repas de ton plan.</p>';
