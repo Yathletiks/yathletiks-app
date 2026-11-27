@@ -548,19 +548,32 @@ function baseMatches(q){
 }
 function getJ(url,ms){var c=window.AbortController?new AbortController():null,t=setTimeout(function(){if(c)c.abort();},ms||9000);
   return fetch(url,c?{signal:c.signal}:{}).then(function(r){clearTimeout(t);if(!r.ok)throw new Error("http "+r.status);return r.json();},function(e){clearTimeout(t);throw e;});}
-function offDirect(q){
-  return getJ("https://search.openfoodfacts.org/search?q="+encodeURIComponent(q+' AND states_tags:"en:nutrition-facts-completed"')+"&page_size=30&langs=fr&fields=code",9000).catch(function(){return getJ("https://search.openfoodfacts.org/search?q="+encodeURIComponent(q)+"&page_size=30&langs=fr&fields=code",9000);}).then(function(s){
-    var codes=(s.hits||[]).map(function(h){return String(h.code||"");}).filter(function(c){return /^\d{6,14}$/.test(c);}).slice(0,24);
-    return Promise.all(codes.map(function(c){return getJ("https://world.openfoodfacts.org/api/v2/product/"+c+".json?fields=code,product_name,product_name_fr,brands,nutriments,serving_quantity",8000).then(function(j){return j&&j.product;},function(){return null;});}));
-  }).then(function(ps){return {products:ps.filter(Boolean)};});
+var OFF_F="code,product_name,product_name_fr,brands,nutriments,serving_quantity";
+function offCodes(q){
+  var u=function(s){return "https://search.openfoodfacts.org/search?q="+encodeURIComponent(s)+"&page_size=40&langs=fr&fields=code";};
+  return getJ(u(q+' AND states_tags:"en:nutrition-facts-completed"'),9000).catch(function(){return getJ(u(q),9000);}).then(function(s){
+    return (s.hits||[]).map(function(h){return String(h.code||"");}).filter(function(c){return /^\d{6,14}$/.test(c);});});
+}
+/* Fiches produits : 1 requête groupée, sinon une par produit (6 à la fois, comme le navigateur), affichées au fil de l'eau. */
+function offProducts(codes,onAdd){
+  var keep=function(p){return p&&offFood(p).kcal>0;};
+  return getJ("https://world.openfoodfacts.org/api/v2/search?code="+codes.join(",")+"&fields="+OFF_F+"&page_size="+codes.length,10000).then(function(j){
+    var by={};(j.products||[]).forEach(function(p){by[String(p.code)]=p;});var out=codes.map(function(c){return by[c];}).filter(keep);
+    if(!out.length)throw new Error("vide");onAdd(out);return out;
+  }).catch(function(){
+    var out=[],i=0,stop=false;
+    var next=function(){if(stop||i>=codes.length)return Promise.resolve();var c=codes[i++];
+      return getJ("https://world.openfoodfacts.org/api/v2/product/"+c+".json?fields="+OFF_F,10000).then(function(j){if(keep(j&&j.product)&&!stop){out.push(j.product);onAdd([j.product]);if(out.length>=20)stop=true;}},function(){}).then(next);};
+    var w=[];for(var k=0;k<6;k++)w.push(next());return Promise.all(w).then(function(){return out;});
+  });
 }
 function searchOff(q){
   ui.q=q;ui.base=baseMatches(q);ui.results=null;ui.msg="Recherche des produits en cours…";render(true);
-  var viaFn=function(){return fetch(SB_URL+"/functions/v1/food-search?q="+encodeURIComponent(q),{headers:{apikey:SB_ANON,Authorization:"Bearer "+SB_ANON}}).then(function(r){if(!r.ok)throw new Error("fn");return r.json();});};
-  offDirect(q).then(function(j){if(!(j.products||[]).length)return viaFn().catch(function(){return j;});return j;}).catch(viaFn).then(function(j){
-    if(ui.q!==q)return;
-    ui.results=(j.products||[]).map(offFood).filter(function(f){return f.name!=="Produit sans nom"&&f.kcal>0;});ui.msg="";if(ui.nview==="search")render(true);
-  }).catch(function(){if(ui.q!==q)return;ui.results=null;ui.msg="La base de produits ne répond pas pour l'instant. Réessaie dans un moment, scanne le produit ou crée l'aliment.";if(ui.nview==="search")render(true);});
+  var acc=[],seen={},show=function(ps){if(ui.q!==q)return;ps.map(offFood).forEach(function(f){if(f.name==="Produit sans nom"||!(f.kcal>0))return;var k=f.barcode||f.name;if(seen[k])return;seen[k]=1;acc.push(f);});ui.results=acc.slice();if(ui.nview==="search"&&acc.length)render(true);};
+  var viaFn=function(){return fetch(SB_URL+"/functions/v1/food-search?q="+encodeURIComponent(q),{headers:{apikey:SB_ANON,Authorization:"Bearer "+SB_ANON}}).then(function(r){if(!r.ok)throw new Error("fn");return r.json();}).then(function(j){show(j.products||[]);});};
+  offCodes(q).then(function(codes){return offProducts(codes,show);}).then(function(){if(!acc.length)return viaFn().catch(function(){});}).catch(function(){return viaFn();}).then(function(){
+    if(ui.q!==q)return;ui.results=acc.slice();ui.msg="";if(ui.nview==="search")render(true);
+  }).catch(function(){if(ui.q!==q)return;ui.results=acc.length?acc.slice():null;ui.msg=acc.length?"":"La base de produits ne répond pas pour l'instant. Réessaie dans un moment, scanne le produit ou crée l'aliment.";if(ui.nview==="search")render(true);});
 }
 
 /* ----- progrès ----- */
