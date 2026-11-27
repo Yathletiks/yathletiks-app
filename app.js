@@ -412,6 +412,9 @@ function vGuide(){
 /* ----- nutrition ----- */
 function goals(day){var c=D.client,w=(D.nutrition||{}).weekend,dw=fromIso(day||ui.date||iso(new Date())).getDay();if(w&&w.kcal&&(dw===0||dw===6))return {kcal:w.kcal||0,prot:w.prot||0,carb:w.carb||0,fat:w.fat||0,we:true};return {kcal:c.kcal||0,prot:c.prot||0,carb:c.carb||0,fat:c.fat||0};}
 function dayEntries(){return D.food[ui.date]||[];}
+function recents(){var seen={},out=[];Object.keys(D.food||{}).sort().reverse().forEach(function(d){(D.food[d]||[]).slice().reverse().forEach(function(e){var q=num(e.qty);if(!(q>0)||!e.name)return;var key=(e.name+"|"+(e.brand||"")).toLowerCase();if(seen[key])return;seen[key]=1;var x=e.x||{},m=100/q;
+  out.push({name:e.name,brand:e.brand||"",barcode:e.barcode||"",kcal:num(e.k)*m,prot:num(e.p)*m,carb:num(e.g)*m,fat:num(e.l)*m,sug:num(x.sug)*m,sat:num(x.sat)*m,fib:num(x.fib)*m,salt:num(x.salt)*m,serving:q,src:"recent"});});});return out.slice(0,20);}
+function recentRow(f,i){return '<button class="navrow" type="button" data-act="pick" data-k="recent" data-i="'+i+'"><span class="grow"><span style="font-weight:700;overflow-wrap:anywhere">'+esc(f.name)+(f.brand?' <span class="muted small">· '+esc(f.brand)+'</span>':'')+'</span><span class="muted small">Dernière fois : '+r0(f.serving)+' g · '+r0(f.kcal*f.serving/100)+' kcal</span></span>'+CHEV+'</button>';}
 function addEntry(e){var a=D.food[ui.date]||(D.food[ui.date]=[]);e.id=uid();a.push(e);touchFood();}
 function mealSelect(id,val){var h='<select id="'+id+'">';MEALS.forEach(function(m){h+='<option'+(m===val?" selected":"")+'>'+m+'</option>';});return h+'</select>';}
 function guessMeal(){var hr=new Date().getHours();return hr<10?MEALS[0]:hr<14?MEALS[1]:hr<18?MEALS[2]:hr<21?MEALS[3]:MEALS[4];}
@@ -430,6 +433,8 @@ function vNutri(){
   if(!G.kcal)h+='<p class="note">Yanis n\'a pas encore fixé tes objectifs. Tu peux déjà noter ce que tu manges.</p>';
   h+=totalsCard(t,G,G.we?"Mangé · objectif du week-end":"");
   h+='<div class="two"><button class="btn acc" type="button" data-act="nv" data-v="scan">Scanner un produit</button><button class="btn acc" type="button" data-act="nv" data-v="search">Chercher un aliment</button>'+(D.nutrition.days?'<button class="btn ghost" type="button" data-act="nv" data-v="planadd">Repas de mon plan</button>':'')+'<button class="btn ghost" type="button" data-act="nv" data-v="create">Créer un aliment</button></div>';
+  ui.rec=recents();
+  if(ui.rec.length){h+='<details class="card"'+(E.length?"":" open")+'><summary class="title">Récents · '+ui.rec.length+' aliment'+(ui.rec.length>1?"s":"")+'</summary><p class="muted small">Ce que tu as déjà noté. Touche un aliment pour le rajouter, la quantité de la dernière fois est déjà remplie.</p>';ui.rec.slice(0,12).forEach(function(f,i){h+=recentRow(f,i);});h+='</details>';}
   h+='<section class="sec"><h3>Ce que tu as mangé</h3>';
   if(!E.length)h+='<p class="note">Rien de noté pour ce jour. Scanne un produit, cherche un aliment ou ajoute un repas de ton plan.</p>';
   MEALS.forEach(function(m){
@@ -466,6 +471,8 @@ function myMatches(){var q=ui.q.trim().toLowerCase();return D.foods.filter(funct
 function vSearch(){
   var h=nBack("Chercher un aliment","Aliments de base et produits du commerce");
   h+='<form class="card" id="searchform"><div class="field"><label for="q">Nom de l\'aliment ou du produit</label><input type="search" id="q" value="'+esc(ui.q)+'" placeholder="Ex. skyr nature, riz basmati" autocomplete="off"></div><button class="btn acc full" type="submit">Chercher</button></form>';
+  ui.rec=recents();var qw=normTxt(ui.q||"").split(" ").filter(function(w){return w.length>1;}).map(stemW),rec=ui.rec.map(function(f,i){return {f:f,i:i};}).filter(function(o){var hay=normTxt(o.f.name+" "+o.f.brand);return qw.every(function(w){return hay.indexOf(w)>=0;});}).slice(0,8);
+  if(rec.length){h+='<section class="sec"><h3>Récents</h3>';rec.forEach(function(o){h+=recentRow(o.f,o.i);});h+='</section>';}
   var mine=myMatches();
   if(mine.length){h+='<section class="sec"><h3>Mes aliments</h3>';mine.slice(0,30).forEach(function(f){h+=foodRow(f,D.foods.indexOf(f),"mine");});h+='</section>';}
   if(ui.base&&ui.base.length){h+='<section class="sec"><h3>Aliments de base</h3><p class="muted small">Valeurs moyennes pour 100 g. Pèse cru si c\'est écrit « cru ».</p>';ui.base.forEach(function(f,i){h+=foodRow(f,i,"base");});h+='</section>';}
@@ -664,7 +671,7 @@ function clientClick(b){
   else if(a==="day"){var d=fromIso(ui.date);d.setDate(d.getDate()+(+b.dataset.d));if(iso(d)>iso(new Date()))return;ui.date=iso(d);render(true);}
   else if(a==="nv"){ui.nview=b.dataset.v;ui.msg="";if(ui.nview==="search"){ui.results=null;ui.base=null;}if(ui.nview==="create"){ui.create={name:ui.q||""};}if(ui.nview==="planadd")ui.pday=null;render();if(ui.nview==="scan")startScan();}
   else if(a==="codego"){lookup(document.getElementById("code").value);}
-  else if(a==="pick"){i=+b.dataset.i;if(b.dataset.k==="mine"){f=D.foods[i];openItem({name:f.name,brand:f.brand,barcode:f.barcode,kcal:f.kcal,prot:f.prot,carb:f.carb,fat:f.fat,extra:f.extra,src:"mine",id:f.id});}else if(b.dataset.k==="base")openItem(ui.base[i]);else openItem(ui.results[i]);}
+  else if(a==="pick"){i=+b.dataset.i;if(b.dataset.k==="mine"){f=D.foods[i];openItem({name:f.name,brand:f.brand,barcode:f.barcode,kcal:f.kcal,prot:f.prot,carb:f.carb,fat:f.fat,extra:f.extra,src:"mine",id:f.id});}else if(b.dataset.k==="base")openItem(ui.base[i]);else if(b.dataset.k==="recent")openItem(ui.rec[i]);else openItem(ui.results[i]);}
   else if(a==="additem"){it=ui.item;var q=num(document.getElementById("it-qty").value);if(!(q>0)){document.getElementById("it-prev").textContent="Indique la quantité mangée.";return;}
     f=it.food;addEntry({meal:document.getElementById("it-meal").value,name:f.name,brand:f.brand,barcode:f.barcode,qty:q,k:r1(f.kcal*q/100),p:r1(f.prot*q/100),g:r1(f.carb*q/100),l:r1(f.fat*q/100),x:{sug:r1(f.sug*q/100),sat:r1(f.sat*q/100),fib:r1(f.fib*q/100),salt:Math.round(f.salt*q)/100}});ui.nview="journal";ui.item=null;render();}
   else if(a==="savemine"){it=ui.item;f=it.food;b.disabled=true;
